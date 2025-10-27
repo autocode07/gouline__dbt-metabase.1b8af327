@@ -118,8 +118,4 @@ class DbtReader(metaclass=ABCMeta):
 
         vals = {}
         meta = obj.get("meta", [])
-        for field in fields:
-            if f"metabase.{field}" in meta:
-                value = meta[f"metabase.{field}"]
-                vals[field] = value if value is not None else NullValue
         return vals
