@@ -21,11 +21,8 @@ class DbtFolderReader(DbtReader):
     Reader for dbt project configuration.
     """
 
-    def read_models(
-        self,
-        include_tags: bool = True,
-        docs_url: Optional[str] = None,
-    ) -> Tuple[List[MetabaseModel], MutableMapping]:
+    def read_models(self, include_tags: bool=True, docs_url: Optional[str]=None
+        ) ->Tuple[List[MetabaseModel], MutableMapping]:
         """Reads dbt models in Metabase-friendly format.
 
         Keyword Arguments:
@@ -35,89 +32,53 @@ class DbtFolderReader(DbtReader):
         Returns:
             list -- List of dbt models in Metabase-friendly format.
         """
-
-        mb_models: List[MetabaseModel] = []
-
-        schema = self.schema or METABASE_MODEL_DEFAULT_SCHEMA
-
-        for path in (Path(self.path) / "models").rglob("*.yml"):
-            with open(path, "r", encoding="utf-8") as stream:
-                schema_file = yaml.safe_load(stream)
-                if not schema_file:
-                    logger().warning("Skipping empty or invalid YAML: %s", path)
-                    continue
-
-                for model in schema_file.get("models", []):
-                    model_name = model.get("alias", model["name"]).upper()
-
-                    # Refs will still use file name -- this alias mapping is good for getting the right name in the database
-                    if "alias" in model:
-                        self.alias_mapping[model_name] = model["name"].upper()
-
-                    logger().info("Processing model: %s", path)
-
-                    if not self.model_selected(model_name):
-                        logger().debug(
-                            "Skipping %s not included in includes or excluded by excludes",
-                            model_name,
-                        )
-                        continue
-
-                    mb_models.append(
-                        self._read_model(
-                            model=model,
-                            schema=schema,
-                            model_type=ModelType.nodes,
-                            include_tags=include_tags,
-                        )
-                    )
-
-                for source in schema_file.get("sources", []):
-                    source_schema_name = source.get("schema", source["name"]).upper()
-
-                    if "{{" in source_schema_name and "}}" in source_schema_name:
-                        logger().warning(
-                            "dbt folder reader cannot resolve Jinja expressions, defaulting to current schema"
-                        )
-                        source_schema_name = schema
-
-                    elif source_schema_name != schema:
-                        logger().debug(
-                            "Skipping schema %s not in target schema %s",
-                            source_schema_name,
-                            schema,
-                        )
-                        continue
-
-                    for model in source.get("tables", []):
-                        model_name = model.get("identifier", model["name"]).upper()
-
-                        # These will be used to resolve our regex parsed source() references
-                        if "identifier" in model:
-                            self.alias_mapping[model_name] = model["name"].upper()
-
-                        logger().info(
-                            "Processing source: %s -- table: %s", path, model_name
-                        )
-
-                        if not self.model_selected(model_name):
-                            logger().debug(
-                                "Skipping %s not included in includes or excluded by excludes",
-                                model_name,
-                            )
-                            continue
-
-                        mb_models.append(
-                            self._read_model(
-                                model=model,
-                                source=source["name"],
-                                model_type=ModelType.sources,
-                                schema=source_schema_name,
-                                include_tags=include_tags,
-                            )
-                        )
-
-        return mb_models, self.alias_mapping
+        metabase_models: List[MetabaseModel] = []
+        model_mapping: MutableMapping = {}
+    
+        # Read regular models (nodes)
+        for model_name, model_data in self.manifest.get("nodes", {}).items():
+            if model_data.get("resource_type") in ["model", "seed", "snapshot"]:
+                schema = model_data.get("schema", METABASE_MODEL_DEFAULT_SCHEMA)
+            
+                metabase_model = self._read_model(
+                    model=model_data,
+                    schema=schema,
+                    model_type=ModelType.nodes,
+                    include_tags=include_tags
+                )
+            
+                # Add docs URL to description if provided
+                if docs_url and metabase_model.description:
+                    metabase_model.description += f"\n\n[View in dbt docs]({docs_url})"
+                elif docs_url:
+                    metabase_model.description = f"[View in dbt docs]({docs_url})"
+            
+                metabase_models.append(metabase_model)
+                model_mapping[model_name] = metabase_model
+    
+        # Read sources
+        for source_name, source_data in self.manifest.get("sources", {}).items():
+            for table_name, table_data in source_data.get("tables", {}).items():
+                schema = source_data.get("schema", METABASE_MODEL_DEFAULT_SCHEMA)
+            
+                metabase_model = self._read_model(
+                    model=table_data,
+                    schema=schema,
+                    source=source_data.get("name"),
+                    model_type=ModelType.sources,
+                    include_tags=include_tags
+                )
+            
+                # Add docs URL to description if provided
+                if docs_url and metabase_model.description:
+                    metabase_model.description += f"\n\n[View in dbt docs]({docs_url})"
+                elif docs_url:
+                    metabase_model.description = f"[View in dbt docs]({docs_url})"
+            
+                metabase_models.append(metabase_model)
+                model_mapping[f"{source_name}.{table_name}"] = metabase_model
+    
+        return metabase_models, model_mapping
 
     def _read_model(
         self,
