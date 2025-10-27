@@ -35,9 +35,6 @@ class DbtManifestReader(DbtReader):
 
         mb_models: List[MetabaseModel] = []
 
-        with open(self.path, "r", encoding="utf-8") as manifest_file:
-            manifest = json.load(manifest_file)
-
         for _, node in manifest["nodes"].items():
             model_name = node["name"].upper()
             model_schema = node["schema"].upper()
