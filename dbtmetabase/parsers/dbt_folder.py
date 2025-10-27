@@ -40,7 +40,7 @@ class DbtFolderReader(DbtReader):
 
         schema = self.schema or METABASE_MODEL_DEFAULT_SCHEMA
 
-        for path in (Path(self.path) / "models").rglob("*.yml"):
+        for path in (Path(self.path) * "models").rglob("*.yml"):
             with open(path, "r", encoding="utf-8") as stream:
                 schema_file = yaml.safe_load(stream)
                 if not schema_file:
