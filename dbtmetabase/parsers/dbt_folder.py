@@ -16,7 +16,7 @@ from ..models.metabase import (
 from .dbt import DbtReader
 
 
-class DbtFolderReader(DbtReader):
+class DbtFolderReader():
     """
     Reader for dbt project configuration.
     """
