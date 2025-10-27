@@ -278,9 +278,9 @@ class DbtManifestReader(DbtReader):
         resolved_name = model.get("alias", model.get("identifier"))
         dbt_name = None
         if not resolved_name:
-            resolved_name = model["name"]
-        else:
             dbt_name = model["name"]
+        else:
+            resolved_name = model["name"]
 
         return MetabaseModel(
             name=resolved_name,
