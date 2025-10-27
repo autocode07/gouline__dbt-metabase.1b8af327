@@ -16,139 +16,6 @@ from .dbt import DbtReader
 class DbtManifestReader(DbtReader):
     """Reader for dbt manifest artifact."""
 
-    def read_models(
-        self,
-        include_tags: bool = True,
-        docs_url: Optional[str] = None,
-    ) -> Tuple[List[MetabaseModel], MutableMapping]:
-        """Reads dbt models in Metabase-friendly format.
-
-        Keyword Arguments:
-            include_tags {bool} -- Append dbt model tags to dbt model descriptions. (default: {True})
-            docs_url {Optional[str]} -- Append dbt docs url to dbt model description
-
-        Returns:
-            list -- List of dbt models in Metabase-friendly format.
-        """
-
-        manifest = {}
-
-        mb_models: List[MetabaseModel] = []
-
-        with open(self.path, "r", encoding="utf-8") as manifest_file:
-            manifest = json.load(manifest_file)
-
-        for _, node in manifest["nodes"].items():
-            model_name = node["name"].upper()
-            model_schema = node["schema"].upper()
-            model_database = node["database"].upper()
-
-            if node["resource_type"] != "model":
-                logger().debug("Skipping %s not of resource type model", model_name)
-                continue
-
-            if node["config"]["materialized"] == "ephemeral":
-                logger().debug(
-                    "Skipping ephemeral model %s not manifested in database", model_name
-                )
-                continue
-
-            if model_database != self.database:
-                logger().debug(
-                    "Skipping %s in database %s, not in target database %s",
-                    model_name,
-                    model_database,
-                    self.database,
-                )
-                continue
-
-            if self.schema and model_schema != self.schema:
-                logger().debug(
-                    "Skipping %s in schema %s not in target schema %s",
-                    model_name,
-                    model_schema,
-                    self.schema,
-                )
-                continue
-
-            if model_schema in self.schema_excludes:
-                logger().debug(
-                    "Skipping %s in schema %s marked for exclusion",
-                    model_name,
-                    model_schema,
-                )
-                continue
-
-            if not self.model_selected(model_name):
-                logger().debug(
-                    "Skipping %s not included in includes or excluded by excludes",
-                    model_name,
-                )
-                continue
-
-            mb_models.append(
-                self._read_model(
-                    manifest,
-                    node,
-                    include_tags=include_tags,
-                    docs_url=docs_url,
-                    model_type=ModelType.nodes,
-                    source=None,
-                )
-            )
-
-        for _, node in manifest["sources"].items():
-            source_name = node.get("identifier", node.get("name")).upper()
-            source_schema = node["schema"].upper()
-            source_database = node["database"].upper()
-
-            if node["resource_type"] != "source":
-                logger().debug("Skipping %s not of resource type source", source_name)
-                continue
-
-            if source_database != self.database:
-                logger().debug(
-                    "Skipping %s not in target database %s", source_name, self.database
-                )
-                continue
-
-            if self.schema and source_schema != self.schema:
-                logger().debug(
-                    "Skipping %s in schema %s not in target schema %s",
-                    source_name,
-                    source_schema,
-                    self.schema,
-                )
-                continue
-
-            if source_schema in self.schema_excludes:
-                logger().debug(
-                    "Skipping %s in schema %s marked for exclusion",
-                    source_name,
-                    source_schema,
-                )
-                continue
-
-            if not self.model_selected(source_name):
-                logger().debug(
-                    "Skipping %s not included in includes or excluded by excludes",
-                    source_name,
-                )
-                continue
-
-            mb_models.append(
-                self._read_model(
-                    manifest,
-                    node,
-                    include_tags=include_tags,
-                    docs_url=docs_url,
-                    model_type=ModelType.sources,
-                    source=node["source_name"],
-                )
-            )
-
-        return mb_models, self.alias_mapping
-
     def _read_model(
         self,
         manifest: Mapping,
@@ -293,6 +160,139 @@ class DbtManifestReader(DbtReader):
             dbt_name=dbt_name,
             **self.read_meta_fields(model, METABASE_MODEL_META_FIELDS),
         )
+
+    def read_models(
+        self,
+        include_tags: bool = True,
+        docs_url: Optional[str] = None,
+    ) -> Tuple[List[MetabaseModel], MutableMapping]:
+        """Reads dbt models in Metabase-friendly format.
+
+        Keyword Arguments:
+            include_tags {bool} -- Append dbt model tags to dbt model descriptions. (default: {True})
+            docs_url {Optional[str]} -- Append dbt docs url to dbt model description
+
+        Returns:
+            list -- List of dbt models in Metabase-friendly format.
+        """
+
+        manifest = {}
+
+        mb_models: List[MetabaseModel] = []
+
+        with open(self.path, "r", encoding="utf-8") as manifest_file:
+            manifest = json.load(manifest_file)
+
+        for _, node in manifest["nodes"].items():
+            model_name = node["name"].upper()
+            model_schema = node["schema"].upper()
+            model_database = node["database"].upper()
+
+            if node["resource_type"] != "model":
+                logger().debug("Skipping %s not of resource type model", model_name)
+                continue
+
+            if node["config"]["materialized"] == "ephemeral":
+                logger().debug(
+                    "Skipping ephemeral model %s not manifested in database", model_name
+                )
+                continue
+
+            if model_database != self.database:
+                logger().debug(
+                    "Skipping %s in database %s, not in target database %s",
+                    model_name,
+                    model_database,
+                    self.database,
+                )
+                continue
+
+            if self.schema and model_schema != self.schema:
+                logger().debug(
+                    "Skipping %s in schema %s not in target schema %s",
+                    model_name,
+                    model_schema,
+                    self.schema,
+                )
+                continue
+
+            if model_schema in self.schema_excludes:
+                logger().debug(
+                    "Skipping %s in schema %s marked for exclusion",
+                    model_name,
+                    model_schema,
+                )
+                continue
+
+            if not self.model_selected(model_name):
+                logger().debug(
+                    "Skipping %s not included in includes or excluded by excludes",
+                    model_name,
+                )
+                continue
+
+            mb_models.append(
+                self._read_model(
+                    manifest,
+                    node,
+                    include_tags=include_tags,
+                    docs_url=docs_url,
+                    model_type=ModelType.nodes,
+                    source=None,
+                )
+            )
+
+        for _, node in manifest["sources"].items():
+            source_name = node.get("identifier", node.get("name")).upper()
+            source_schema = node["schema"].upper()
+            source_database = node["database"].upper()
+
+            if node["resource_type"] != "source":
+                logger().debug("Skipping %s not of resource type source", source_name)
+                continue
+
+            if source_database != self.database:
+                logger().debug(
+                    "Skipping %s not in target database %s", source_name, self.database
+                )
+                continue
+
+            if self.schema and source_schema != self.schema:
+                logger().debug(
+                    "Skipping %s in schema %s not in target schema %s",
+                    source_name,
+                    source_schema,
+                    self.schema,
+                )
+                continue
+
+            if source_schema in self.schema_excludes:
+                logger().debug(
+                    "Skipping %s in schema %s marked for exclusion",
+                    source_name,
+                    source_schema,
+                )
+                continue
+
+            if not self.model_selected(source_name):
+                logger().debug(
+                    "Skipping %s not included in includes or excluded by excludes",
+                    source_name,
+                )
+                continue
+
+            mb_models.append(
+                self._read_model(
+                    manifest,
+                    node,
+                    include_tags=include_tags,
+                    docs_url=docs_url,
+                    model_type=ModelType.sources,
+                    source=node["source_name"],
+                )
+            )
+
+        return mb_models, self.alias_mapping
 
     def _read_column(
         self,
